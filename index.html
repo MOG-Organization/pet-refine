@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ペット洗練 品質判定</title>
+<title>洗練チェッカー</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <style>
@@ -41,8 +41,8 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 .legend li{border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--card)}
 </style>
 <section class="band">
-  <h1>ペット洗練の品質を<wbr>文字で表示</h1>
-  <p>洗練画面のスクショを読み込むと、6つのステータスの品質を文字と★で表示し、ゲージの残りと「次に使う印」のおすすめを出します。</p>
+  <h1>洗練チェッカー</h1>
+  <p>ペットの洗練画面のスクショを入れるだけで、6つのステータスの品質を文字と★で表示し、ゲージの残りと次に使う印のおすすめを出します。</p>
   <label class="drop" id="drop">
     <b>スクショを選ぶ・ここにドロップ</b>
     <span class="note">複数枚OK。PCなら Ctrl+V で貼り付けもできます</span>
@@ -84,11 +84,32 @@ h1,p,li{overflow-wrap:anywhere}
 .rec-a .rec-v::before{content:"◆ "}.rec-n .rec-v::before{content:"◇ "}.rec-none .rec-v::before{content:"― "}
 .rec ul{margin:6px 0 0;padding-left:1.2em;font-size:14px}.rec li{margin:4px 0}
 .card.fail{grid-template-columns:minmax(0,1fr)}
+.card.stale{opacity:.6}
+.cardtop{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.cardtop h3{flex:1}
+.cardtop .del{min-height:36px;padding:4px 12px;font-size:14px}
+.row2{display:flex;gap:10px;flex-wrap:wrap}
+.old{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:14px}
+.old .pin{min-height:36px;margin-top:6px;font-size:14px}
+.focus{margin:0 0 10px;font-size:14px}
+#toast p{margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:14px}
+#summary{background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:16px 18px;margin-bottom:24px}
+#summary h2{margin:0 0 12px}
+.plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px}
+@media(max-width:720px){.plan{grid-template-columns:minmax(0,1fr)}}
+.step{background:var(--soft);border-radius:14px;padding:12px 14px}
+.step p{font-size:13px;color:var(--muted);margin:8px 0 0}
+.sk{font-size:14px;color:var(--muted)}
+.sv{font-size:24px;font-weight:800;line-height:1.3}
+.step ol{margin:6px 0 0;padding-left:1.4em}.step li{margin:4px 0}
+.tips{margin:14px 0 0;padding-left:1.2em;font-size:14px}.tips li{margin:6px 0}
 select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px}
 .warn{font-weight:800}
 #empty{color:var(--muted)}
 </style>
 <section class="band" style="padding-top:0">
+  <div id="toast" aria-live="polite"></div>
+  <section id="summary" hidden></section>
   <div id="out"><p id="empty">まだ画像がありません。</p></div>
   <details class="note">
     <summary>判定のしかたと根拠</summary>
@@ -110,7 +131,10 @@ const SRC={
   bs:{t:"BlueStacks（英語）",u:"https://www.bluestacks.com/blog/game-guides/white-out-survival/wos-pets-guide-en.html"},
   am:{t:"appmatch",u:"https://games.appmatch.jp/?p=181801"},
   am2:{t:"appmatch",u:"https://games.appmatch.jp/?p=228375"},
-  mo:{t:"mone.gg（英語）",u:"https://www.mone.gg/blog/whiteout-survival/pet-guide.html"}};
+  mo:{t:"mone.gg（英語）",u:"https://www.mone.gg/blog/whiteout-survival/pet-guide.html"},
+  al:{t:"altema",u:"https://altema.jp/whiteoutsurvival/petsenren"},
+  al2:{t:"altema",u:"https://altema.jp/whiteoutsurvival/petyuusendo"},
+  ks:{t:"Kingshot Guide（英語）",u:"https://kingshotguide.org/guide/kingshot-pet-guide"}};
 const out=document.getElementById("out"),drop=document.getElementById("drop"),file=document.getElementById("file");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const stars=n=>"★".repeat(n)+"☆".repeat(5-n);
@@ -193,6 +217,11 @@ function matchPet(t){
     const pool=[...y];let c=0;for(const ch of x){const i=pool.indexOf(ch);if(i>=0){c++;pool.splice(i,1)}}
     const sc=2*c/(x.length+y.length);if(sc>bs){bs=sc;best=n}}
   return bs>=0.5?best:null}
+const RANKS={"ホラアナライオン":"SS","サーベルタイガー":"SS","巨大なカメレオン":"SS","雪猿":"S","エラスモテリウム":"S","マンモス":"S","霧氷の古猿":"S","巨鳥タイタン":"A","ユキヒョウ":"A","北極オオカミ":"B","ジャコウウシ":"B","ジャイアントバク":"B","オオツノジカ":"B","洞窟ハイエナ":"B"};
+const RANKORD={SS:0,S:1,A:2,B:3};
+const rankOf=n=>RANKS[matchPet(n)]||"不明";
+/* ステータスの洗練優先順（altema）：盾兵HP→弓兵殺傷力→槍兵殺傷力→盾兵殺傷力→槍兵HP→弓兵HP */
+const STATPRI=[1,4,2,0,3,5];
 const rarityOf=n=>{const m=matchPet(n);if(m)return PETS.find(p=>p[0]===m)[1];return null};
 
 function recommend(rows,lv,rar){
@@ -220,7 +249,6 @@ function recommend(rows,lv,rar){
     why.push(`SSRペットで全行がエピック以上。上級野生の印は主力をレジェンド（金）へ上げるために使う、という意見に当てはまります（${src("bs")}）。ゲーム内ルールでも、上級の印のほうが高い値が出やすいとされています。`);
     if(!lv)why.push("ペットLvを入れると、Lv50未満でレジェンドに上がれない場合も考えて判定します。")}
   return `<div class="rec rec-${mark}"><div class="rec-k">次に使う印のおすすめ</div><div class="rec-v">${esc(head)}</div>${why.length?`<ul>${why.map(w=>`<li>${w}</li>`).join("")}</ul>`:""}</div>`}
-const cards=[];
 
 function prefs(){try{return JSON.parse(localStorage.getItem("petprefs")||"{}")||{}}catch(e){return{}}}
 /* ペット名の読み取り：Claude上ではClaudeが読む。それ以外（GitHub Pagesなど）は端末内のOCR（tesseract.js）で読む */
@@ -262,18 +290,29 @@ async function readName(cv,W,H,onStage){
   const m=matchPet(raw);
   return {name:m||raw,known:!!m,via}}
 
+/* ---------- 複数スクショの管理 ---------- */
+const items=[];let seq=0;
+const toast=document.getElementById("toast");
+function notice(msg){const p=document.createElement("p");p.textContent=msg;toast.prepend(p);setTimeout(()=>p.remove(),9000)}
+function fingerprint(d,W,H){let h=0;for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=((Math.floor((y+.5)*H/32))*W+Math.floor((x+.5)*W/32))*4;h=(h*31+(d[i]>>3)*7+(d[i+1]>>3)*3+(d[i+2]>>3))>>>0}return W+"x"+H+":"+h}
+function rowsLookRight(rows,W){
+  const hs=rows.map(r=>r.y1-r.y0+1),gaps=rows.slice(1).map((r,i)=>r.y0-rows[i].y0);
+  const m=a=>a.reduce((x,y)=>x+y,0)/a.length,sd=a=>Math.sqrt(m(a.map(v=>(v-m(a))**2)));
+  return sd(gaps)/m(gaps)<0.15&&sd(hs)/m(hs)<0.25&&m(gaps)>m(hs)}
+
 function failCard(name,msg){
   document.getElementById("empty")?.remove();
   const card=document.createElement("article");card.className="card fail";
   card.innerHTML=`<div><h3>${esc(name)}</h3><p class="warn">${msg}</p>
     <p>洗練タブを開いた状態の画面全体（ステータス6行と印のボタンが写っているもの）を、切り取らずにスクショしてください。</p>
-    <button type="button" class="retry">スクショを選び直す</button></div>`;
+    <div class="row2"><button type="button" class="retry">スクショを選び直す</button><button type="button" class="del">この結果を消す</button></div></div>`;
   card.querySelector(".retry").addEventListener("click",()=>{card.remove();file.click()});
+  card.querySelector(".del").addEventListener("click",()=>card.remove());
   out.prepend(card)}
 
 function handle(f){
   if(!f||!f.type.startsWith("image/"))return;
-  const url=URL.createObjectURL(f),img=new Image(),fname=f.name||"貼り付けた画像";
+  const url=URL.createObjectURL(f),img=new Image(),fname=f.name||"貼り付けた画像",order=++seq,ftime=f.lastModified||0;
   img.onerror=()=>{URL.revokeObjectURL(url);failCard(fname,"画像を開けませんでした。")};
   img.onload=()=>{
     URL.revokeObjectURL(url);
@@ -281,16 +320,22 @@ function handle(f){
     const cv=document.createElement("canvas");cv.width=W;cv.height=H;
     const ctx=cv.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
     const d=ctx.getImageData(0,0,W,H).data;
+    if(W>H){failCard(fname,"横長の画像です。ゲームの洗練画面は縦長のはずです。");return}
+    const fp=fingerprint(d,W,H);
+    if(items.some(it=>it.fp===fp)){notice(`「${fname}」は読み込み済みの画像と同じなので省きました。`);return}
     const rows=detect(d,W,H);
-    if(rows.length!==6){failCard(fname,rows.length?`ステータスの行を${rows.length}行しか読み取れませんでした（6行必要です）。`:"ステータスの行を読み取れませんでした。");return}
+    if(rows.length!==6){failCard(fname,rows.length?`ステータスの行を${rows.length}行しか読み取れませんでした（6行必要です）。`:"ステータスの行を読み取れませんでした。洗練画面ではない画像かもしれません。");return}
+    if(!rowsLookRight(rows,W)){failCard(fname,"6行の並び方が洗練画面と違います。洗練画面ではない画像かもしれません。");return}
     const plain=document.createElement("canvas");plain.width=W;plain.height=H;plain.getContext("2d").drawImage(img,0,0);
     drawLabels(ctx,W,rows);
     document.getElementById("empty")?.remove();
     const card=document.createElement("article");card.className="card";
     const cnt={};rows.forEach(r=>cnt[r.q.n]=(cnt[r.q.n]||0)+1);
     const sum=Object.entries(cnt).map(([k,v])=>`${k} ${v}個`).join("、");
+    const when=ftime?new Date(ftime).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
     card.innerHTML=`<div class="pic"></div><div>
-      <h3>${esc(fname)}　｜　${esc(sum)}</h3>
+      <div class="cardtop"><h3>${esc(fname)}${when?"（"+esc(when)+"）":""}　｜　${esc(sum)}</h3><button type="button" class="del" aria-label="このスクショを消す">消す</button></div>
+      <p class="old" hidden></p>
       <div class="adv"></div>
       <ul class="rows"></ul>
       <div class="setup">
@@ -303,12 +348,16 @@ function handle(f){
       </div></div>`;
     card.querySelector(".pic").append(cv);
     const ul=card.querySelector(".rows"),lvI=card.querySelector(".lv"),pnI=card.querySelector(".pn"),rarS=card.querySelector(".rar"),adv=card.querySelector(".adv"),rarh=card.querySelector(".rarh");
+    const it={fp,rows,order,ftime,fname,card,pinned:false,
+      get name(){return pnI.value.trim()},get lv(){return parseInt(lvI.value,10)||0},get rar(){return rarS.value===""?null:+rarS.value}};
+    items.push(it);
     const render=()=>{
-      const lv=parseInt(lvI.value,10)||0,cap=lv?capOf(lv):null,rar=rarS.value===""?null:+rarS.value;
+      const cap=it.lv?capOf(it.lv):null;
       ul.innerHTML=rows.map((r,i)=>`<li><span class="stat">${STATS[i]}</span>
         <span class="q">${esc(label(r.q))}<small aria-label="★${r.q.s}">${stars(r.q.s)}</small></span>
         <span class="sub">${rowNote(r,cap)}</span></li>`).join("");
-      adv.innerHTML=recommend(rows,lv,rar)};
+      adv.innerHTML=recommend(rows,it.lv,it.rar)+focusLine(rows,it.lv)};
+    it.render=render;
     const applyName=()=>{
       const n=pnI.value.trim(),p=prefs()[n];
       if(p&&p.lv)lvI.value=p.lv;
@@ -316,17 +365,81 @@ function handle(f){
       if(r!=null){rarS.value=String(r);rarh.textContent=p&&p.rar!=null?"前回選んだレアリティです。":"ペット名から判断しました（altema の各ペットページより）。"}
       else if(n){rarS.value="";rarh.textContent="このペット名はツールの一覧にありません。レアリティを選んでください（1回選べば覚えます）。"}};
     const savePrefs=()=>{const n=pnI.value.trim();if(!n)return;const all=prefs();all[n]={lv:parseInt(lvI.value,10)||0,rar:rarS.value===""?null:+rarS.value};try{localStorage.setItem("petprefs",JSON.stringify(all))}catch(e){}};
-    pnI.addEventListener("change",()=>{applyName();render();if(pnI.value.trim())card.querySelector(".pnh").textContent="名前からレアリティを判断して、印のおすすめに使います。"});
-    [lvI,rarS].forEach(el=>el.addEventListener("input",()=>{savePrefs();render()}));
-    cards.push(render);render();
-    out.prepend(card);
+    pnI.addEventListener("change",()=>{const m=matchPet(pnI.value);if(m)pnI.value=m;applyName();render();refreshAll();if(pnI.value.trim())card.querySelector(".pnh").textContent="名前からレアリティを判断して、印のおすすめに使います。"});
+    [lvI,rarS].forEach(el=>el.addEventListener("input",()=>{savePrefs();syncSame(it);render();refreshAll()}));
+    card.querySelector(".del").addEventListener("click",()=>{card.remove();items.splice(items.indexOf(it),1);refreshAll();if(!items.length&&!out.querySelector(".card"))out.innerHTML='<p id="empty">まだ画像がありません。</p>'});
+    card.addEventListener("click",e=>{if(e.target.closest(".pin"))pinItem(it)});
+    render();out.prepend(card);refreshAll();
     const pnh=card.querySelector(".pnh");
     readName(plain,W,H,()=>{pnh.textContent="ペット名を読み取り中…（初回は文字認識データ約2MBを読み込みます）"}).then(res=>{
       if(pnI.value)return;
       if(res&&res.known){pnI.value=res.name;applyName();render();pnh.textContent="スクショから読み取りました（違っていたら直してください）。"}
       else{pnI.placeholder="例：北極オオカミ";if(res)pnI.value=res.name;applyName();render();
-        pnh.textContent=res?"読み取った名前が一覧のペットと一致しませんでした。正しい名前を選んでください。":"自動で読み取れなかったので、一覧から選ぶか入れてください。"}})};
+        pnh.textContent=res?"読み取った名前が一覧のペットと一致しませんでした。正しい名前を選んでください。":"自動で読み取れなかったので、一覧から選ぶか入れてください。"}
+      refreshAll()})};
   img.src=url}
+
+/* 同じペットのLvとレアリティはそろえる */
+function syncSame(src){for(const it of items)if(it!==src&&it.name&&it.name===src.name){const c=it.card;c.querySelector(".lv").value=src.lv||"";c.querySelector(".rar").value=src.rar==null?"":String(src.rar);it.render()}}
+
+/* 同じペットが複数あるとき：新しい方（ファイル日時→読み込み順）を使う。「こちらを使う」で固定 */
+function latestOf(group){const p=group.find(g=>g.pinned);if(p)return p;
+  return [...group].sort((a,b)=>(b.ftime-a.ftime)||(b.order-a.order))[0]}
+function groups(){const g={};for(const it of items){const k=it.name||("#"+it.order);(g[k]||(g[k]=[])).push(it)}return g}
+function diffText(oldIt,newIt){
+  const ch=newIt.rows.map((r,i)=>{const o=oldIt.rows[i];if(r.qi!==o.qi)return `${STATS[i]} ${o.q.n}→${r.q.n}`;
+    if(r.g!=null&&o.g!=null&&Math.abs(r.g-o.g)>=0.1)return `${STATS[i]} ゲージ${Math.round(o.g*100)}%→${Math.round(r.g*100)}%`;return null}).filter(Boolean);
+  return ch.length?ch.join("、"):"品質・ゲージに目立った変化なし"}
+function setHTML(el,h){if(el._h!==h){el._h=h;el.innerHTML=h}}
+function pinItem(it){for(const g of items)if(g.name===it.name)g.pinned=false;it.pinned=true;refreshAll()}
+function refreshAll(){
+  const G=groups();
+  for(const [k,group] of Object.entries(G)){
+    const use=latestOf(group);
+    for(const it of group){
+      const old=it.card.querySelector(".old");
+      if(group.length<2){old.hidden=true;it.card.classList.remove("stale");continue}
+      if(it===use){old.hidden=false;it.card.classList.remove("stale");
+        const others=group.filter(g=>g!==it).sort((a,b)=>(b.ftime-a.ftime)||(b.order-a.order));
+        setHTML(old,`同じペットのスクショが${group.length}枚あります。<b>これを総合アドバイスに使っています。</b><br>別のスクショからの変化：${esc(diffText(others[0],it))}`)}
+      else{old.hidden=false;it.card.classList.add("stale");
+        setHTML(old,`同じペットの別のスクショがあるため、<b>総合アドバイスには使っていません。</b> <button type="button" class="pin">こちらを使う</button>`)}}}
+  renderSummary(Object.values(G).map(latestOf))}
+
+/* ---------- 総合アドバイス ---------- */
+const sumEl=document.getElementById("summary");
+function focusIdx(rows,lv){const cap=lv?capOf(lv):4;
+  for(const i of STATPRI){if(rows[i].qi<cap)return i}return null}
+function focusLine(rows,lv){const i=focusIdx(rows,lv);if(i==null)return "";
+  const r=rows[i],pct=r.g==null?"":`（ゲージ約${Math.round(r.g*20)*5}%）`;
+  return `<p class="focus">集中して上げるステータス：<b>${STATS[i]}</b>　今は${esc(r.q.n)}${pct}。この行と総力が両方上がったら置換、それ以外は再洗練（${src("al")}）。</p>`}
+function renderSummary(list){
+  list=list.filter(it=>it.rows);
+  if(!list.length){sumEl.hidden=true;return}
+  sumEl.hidden=false;
+  const P=list.map(it=>{const rk=rankOf(it.name),minQ=Math.min(...it.rows.map(r=>r.qi)),allEpic=minQ>=3;
+    return{it,rk,minQ,allEpic,score:(RANKORD[rk]??9)}}).sort((a,b)=>a.score-b.score||(b.it.rar??-1)-(a.it.rar??-1)||a.minQ-b.minQ);
+  const advTarget=P.find(p=>p.it.rar===4&&p.allEpic&&(!p.it.lv||p.it.lv>=50));
+  const advWait=P.find(p=>p.it.rar===4&&p.allEpic&&p.it.lv&&p.it.lv<50);
+  const normal=P.filter(p=>p!==advTarget);
+  const unknown=P.filter(p=>!p.it.name);
+  const lvLow=P.filter(p=>p.it.lv&&p.it.lv<50);
+  const name=p=>esc(p.it.name||"名前未入力のペット");
+  let h=`<h2>総合アドバイス（${list.length}匹）</h2>`;
+  h+=`<div class="plan"><div class="step"><div class="sk">上級野生の印</div><div class="sv">${advTarget?name(advTarget)+" に使う":"今は温存"}</div>
+    <p>${advTarget?`SSRで全ステータスがエピック以上なので、レジェンドへの押し上げに使う段階です（${src("bs")}）。`:advWait?`${name(advWait)} は全ステータスがエピック以上ですが、Lv${advWait.it.lv}。Lv50でレジェンドに上がれるようになってから使うのがおすすめです（ゲーム内の洗練ルール／このツールの判断）。`:`全ステータスがエピック以上のSSRペットがまだいません。上級はレジェンドへの押し上げ用に取っておく、という意見があります（${src("bs")}）。`}</p></div>
+    <div class="step"><div class="sk">野生の印（使う順番）</div><ol>${normal.map(p=>{const f=focusIdx(p.it.rows,p.it.lv);return `<li><b>${name(p)}</b>（${p.it.rar!=null?RAR[p.it.rar]:"レアリティ不明"}・優先度${esc(p.rk)}）${f!=null?`：<b>${STATS[f]}</b>に集中（今は${esc(p.it.rows[f].q.n)}）`:"：今のLvで上げられる品質は上げきっています"}</li>`}).join("")}</ol>
+    <p>順番は altema のペット育成優先度（SS：ホラアナライオン・サーベルタイガー・巨大なカメレオン／S：雪猿・エラスモテリウム・マンモス・霧氷の古猿／A：巨鳥タイタン・ユキヒョウ／B：北極オオカミ・ジャコウウシ・ジャイアントバク・オオツノジカ）に合わせています（${src("al2")}）。洞窟ハイエナは建築スキルのために育成最優先とされていますが、洗練は戦闘ステータスなので後回しにしています（このツールの判断）。</p></div></div>`;
+  const tips=[];
+  tips.push(`<b>ステータスの優先順</b>：盾兵HP → 弓兵殺傷力 → 槍兵殺傷力 → 盾兵殺傷力 → 槍兵HP → 弓兵HP。熊狩りなど与ダメージ重視なら殺傷力を先にしてもよい（${src("al")}）。`);
+  tips.push(`<b>1つずつ集中</b>：品質ごとに1つのステータスを決めて上げる。一度上がった品質は下がらないのでリスクが小さい（${src("al")}）。`);
+  if(lvLow.length)tips.push(`<b>Lv50から洗練が効率的</b>という意見があります。Lv50でレジェンドまで届くためです（${src("al")}）。Lv50未満：${lvLow.map(name).join("、")}。`);
+  else tips.push(`<b>Lv50から洗練が効率的</b>という意見があります。Lv50でレジェンドまで届くためです（${src("al")}）。各カードにペットLvを入れると、この点も考えて判定します。`);
+  tips.push(`<b>効果が出る場面</b>：ペットのステータスは自分が集結を組んだときにだけ効く、と説明されています。強い人の集結に参加するのが中心なら、洗練の恩恵は小さめです（${src("al")}）。`);
+  tips.push(`<b>噂レベル</b>：姉妹ゲーム「キングショット」の検証では、低い品質のステータスを先に上げきるほうが印の効率がよいとされています（${src("ks")}）。ホワイトアウト・サバイバルで同じかは未確認です。`);
+  if(unknown.length)tips.push(`ペット名が入っていないスクショがあります。名前を入れると順番が正確になります。`);
+  h+=`<ul class="tips">${tips.map(t=>`<li>${t}</li>`).join("")}</ul>`;
+  setHTML(sumEl,h)}
 
 file.addEventListener("change",()=>{[...file.files].forEach(handle);file.value=""});
 ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("on")}));
