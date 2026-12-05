@@ -151,7 +151,8 @@ const SRC={
   mo:{t:"mone.gg（英語）",u:"https://www.mone.gg/blog/whiteout-survival/pet-guide.html"},
   al:{t:"altema",u:"https://altema.jp/whiteoutsurvival/petsenren"},
   al2:{t:"altema",u:"https://altema.jp/whiteoutsurvival/petyuusendo"},
-  ks:{t:"Kingshot Guide（英語）",u:"https://kingshotguide.org/guide/kingshot-pet-guide"}};
+  ks:{t:"Kingshot Guide（英語）",u:"https://kingshotguide.org/guide/kingshot-pet-guide"},
+  wg:{t:"WOS Guru（英語）",u:"https://wosguru.com/pets"}};
 const out=document.getElementById("out"),drop=document.getElementById("drop"),file=document.getElementById("file");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const stars=n=>"★".repeat(n)+"☆".repeat(5-n);
@@ -241,29 +242,38 @@ const rankOf=n=>RANKS[matchPet(n)]||"不明";
 const STATPRI=[1,4,2,0,3,5];
 const rarityOf=n=>{const m=matchPet(n);if(m)return PETS.find(p=>p[0]===m)[1];return null};
 
+/* ペットの用途（wosguru.com/pets の分類）。上級の印の優先ペットも wosguru より */
+const UTIL=["洞窟ハイエナ","北極オオカミ","ジャコウウシ","ジャイアントバク","オオツノジカ"];
+const PRIO=["巨鳥タイタン","ユキヒョウ","ホラアナライオン","サーベルタイガー","巨大なカメレオン"];
+function catOf(n,rar){const m=matchPet(n);if(m)return UTIL.includes(m)?"utility":"combat";
+  if(/シェル|ドラゴン|竜/.test(n||""))return "combat";return rar===4?"combat":rar!=null?"utility":null}
+const isPrio=n=>PRIO.includes(matchPet(n));
+
 function recommend(rows,lv,rar,pname){
-  const cap=lv?capOf(lv):null,minQ=Math.min(...rows.map(r=>r.qi));
+  const cap=lv?capOf(lv):null;
   const capped=cap!=null?rows.filter(r=>r.qi>=cap&&r.qi<4):[];
   const gs=capped.map(r=>r.g).filter(g=>g!=null),gAvg=gs.length?gs.reduce((a,b)=>a+b,0)/gs.length:0;
-  const lowRows=rows.filter(r=>r.qi===minQ).length;
+  const cat=catOf(pname,rar),fi=focusIdx(rows,lv),fq=fi==null?null:rows[fi].qi;
   let mark,head,why=[];
   if(cap!=null&&capped.length===rows.length&&gAvg>=0.8){
     mark="none";head="印は温存して、先にペットのレベル上げ";
     why.push(`全ステータスが今のレベルで上げられる上限の品質で、ゲージも平均約${Math.round(gAvg*100)}%。Lv${nextLv(cap)}にするまで昇格しないので、印を使っても伸びしろが小さい状態です（ゲーム内の洗練ルールより）。`)}
-  else if(rar==null){
-    mark="?";head="ペットのレアリティを選ぶと判定します"}
-  else if(rar<4){
+  else if(cat==null){
+    mark="?";head="ペット名を入れると判定します"}
+  else if(cat==="utility"){
     mark="n";head="野生の印";
-    why.push(`${rar?RAR[rar]+"の":"レアリティなしの"}ペットです。通常の野生の印は青・紫（R・SR）までのペットに十分で、上級野生の印は後半のレジェンド（SSR）ペットのために取っておく、という意見があります（${src("mo")}）。`)}
-  else if(minQ<3){
-    mark="n";head="野生の印";
-    why.push(`SSRペットで、いちばん低い品質は${Q[minQ].n}（${lowRows}行）。紫（エピック）までは通常の野生の印で上げ、上級野生の印は主力をレジェンド（金）へ上げるために取っておく、という意見があります（${src("bs")}）。`)}
-  else if(cap!=null&&cap<4){
+    why.push(`内政系のペットです。野生の印はすべてのペットに使い、上級野生の印は戦闘系のペットに回す、という使い分けが紹介されています（${src("wg")}）。`)}
+  else if(fq==null){
     mark="n";head="野生の印（上級はLv50まで温存）";
-    why.push(`SSRペットで全行がエピック以上。上級の印の使いどころはレジェンドへの押し上げですが（${src("bs")}）、レジェンドに上がるのはLv50からです（ゲーム内の洗練ルールより）。今はLv${lv}なので、上級はLv50まで温存するのがこのツールの判断です。`)}
+    why.push(`戦闘系のペットですが、全ステータスが今のLv${lv}で上げられる上限の品質です。Lv${nextLv(cap)}まで昇格しないので、上級は温存し、野生の印で今の品質の中の値を伸ばすのがこのツールの判断です。`)}
+  else if(fq<3){
+    mark="n";head="野生の印";
+    why.push(`戦闘系のペットで、集中して上げる${STATS[fi]}は今${Q[fq].n}。白→緑→青までは野生の印、上級野生の印に切り替えるのは紫（エピック）から、という情報があります（${src("wg")}）。`);
+    if(fq===2)why.push(`噂レベル：青の段階では野生の印の成功率がかなり低い（約10%）とも書かれています（${src("wg")}）。上級の印に余裕があるなら、早めに切り替えるのも手です。`)}
   else{
     mark="a";head="上級野生の印";
-    why.push(`SSRペットで全行がエピック以上。上級野生の印は主力をレジェンド（金）へ上げるために使う、という意見に当てはまります（${src("bs")}）。ゲーム内ルールでも、上級の印のほうが高い値が出やすいとされています。`);
+    why.push(`戦闘系のペットで、集中して上げる${STATS[fi]}は今${Q[fq].n}。紫（エピック）からは上級野生の印に切り替える、という情報に当てはまります（${src("wg")}）。`);
+    if(isPrio(pname))why.push(`このペットは、上級の印を優先して使うペットとして名前が挙がっています（巨鳥タイタン・ユキヒョウ・ホラアナライオン・サーベルタイガー・巨大なカメレオン）（${src("wg")}）。`);
     if(!lv)why.push("ペットLvを入れると、Lv50未満でレジェンドに上がれない場合も考えて判定します。")}
   return `<div class="rec rec-${mark}"><div class="rec-k">${esc(pname||"このペット")} に次に使う印</div><div class="rec-v">${esc(head)}</div>${why.length?`<ul>${why.map(w=>`<li>${w}</li>`).join("")}</ul>`:""}</div>`}
 
@@ -454,20 +464,24 @@ function renderSummary(list){
   sumEl.hidden=false;
   const P=list.map(it=>{const rk=rankOf(it.name),minQ=Math.min(...it.rows.map(r=>r.qi)),allEpic=minQ>=3;
     return{it,rk,minQ,allEpic}});
-  const advTarget=P.find(p=>p.it.rar===4&&p.allEpic&&(!p.it.lv||p.it.lv>=50));
-  const advWait=P.find(p=>p.it.rar===4&&p.allEpic&&p.it.lv&&p.it.lv<50);
-  const normal=P.filter(p=>p!==advTarget);
+  P.forEach(p=>{p.cat=catOf(p.it.name,p.it.rar);p.fi=focusIdx(p.it.rows,p.it.lv);p.fq=p.fi==null?null:p.it.rows[p.fi].qi});
+  const advList=P.filter(p=>p.cat==="combat"&&p.fq!=null&&p.fq>=3).sort((a,b)=>(isPrio(b.it.name)-isPrio(a.it.name)));
+  const advTarget=advList[0];
+  const advWait=P.find(p=>p.cat==="combat"&&p.fq==null&&p.it.lv&&p.it.lv<50);
+  const normal=P.filter(p=>!advList.includes(p));
   const unknown=P.filter(p=>!p.it.name);
   const lvLow=P.filter(p=>p.it.lv&&p.it.lv<50);
   const name=p=>esc(p.it.name||"名前未入力のペット");
   const link=p=>`<a href="#pet-${p.it.order}">${name(p)}</a>`;
   let h=`<div class="sumhead"><h2>総合アドバイス（${list.length}匹）</h2><button type="button" id="clearAll">すべて消す</button></div>`;
   h+=`<div class="plan"><div class="step"><div class="sk">上級野生の印</div><div class="sv">${advTarget?link(advTarget)+" に使う":"今は温存"}</div>
-    <p>${advTarget?`SSRで全ステータスがエピック以上なので、レジェンドへの押し上げに使う段階です（${src("bs")}）。`:advWait?`${name(advWait)} は全ステータスがエピック以上ですが、Lv${advWait.it.lv}。Lv50でレジェンドに上がれるようになってから使うのがおすすめです（ゲーム内の洗練ルール／このツールの判断）。`:`全ステータスがエピック以上のSSRペットがまだいません。上級はレジェンドへの押し上げ用に取っておく、という意見があります（${src("bs")}）。`}</p></div>
-    <div class="step"><div class="sk">野生の印（使う順番）</div><ol>${normal.map(p=>{const f=focusIdx(p.it.rows,p.it.lv);return `<li><b>${link(p)}</b>（${p.it.rar!=null?RAR[p.it.rar]:"レアリティ不明"}・優先度${esc(p.rk)}）${f!=null?`：<b>${STATS[f]}</b>に集中（今は${esc(p.it.rows[f].q.n)}）`:"：今のLvで上げられる品質は上げきっています"}</li>`}).join("")}</ol>
+    <p>${advTarget?`戦闘系のペットで、集中して上げるステータスが紫（エピック）以上。紫からは上級に切り替える、という情報に当てはまります（${src("wg")}）。${advList.length>1?`次の候補：${advList.slice(1).map(link).join("、")}。`:""}`:advWait?`${name(advWait)} は今のLv${advWait.it.lv}で上げられる品質を上げきっています。Lv50でレジェンドに上がれるようになってから使うのがおすすめです（ゲーム内の洗練ルール／このツールの判断）。`:`集中して上げるステータスが紫（エピック）以上の戦闘系ペットが、まだいません。白→緑→青までは野生の印で上げる、という情報があります（${src("wg")}）。`}</p></div>
+    <div class="step"><div class="sk">野生の印（使う順番）</div><ol>${normal.map(p=>{const f=focusIdx(p.it.rows,p.it.lv);return `<li><b>${link(p)}</b>（${p.cat==="utility"?"内政系":p.cat==="combat"?"戦闘系":"種類不明"}・${p.it.rar!=null?RAR[p.it.rar]:"レアリティ不明"}・優先度${esc(p.rk)}）${f!=null?`：<b>${STATS[f]}</b>に集中（今は${esc(p.it.rows[f].q.n)}）`:"：今のLvで上げられる品質は上げきっています"}</li>`}).join("")}</ol>
     </div></div>`;
   const tips=[];
   tips.push(`<b>ステータスの優先順</b>：盾兵HP → 弓兵殺傷力 → 槍兵殺傷力 → 盾兵殺傷力 → 槍兵HP → 弓兵HP。熊狩りなど与ダメージ重視なら殺傷力を先にしてもよい（${src("al")}）。`);
+  tips.push(`<b>印の使い分けはペットで違う</b>：野生の印はすべてのペットに使い、上級野生の印は戦闘系のペット（とくに巨鳥タイタン・ユキヒョウ・ホラアナライオン・サーベルタイガー・巨大なカメレオン）に回す。内政系（洞窟ハイエナ・北極オオカミ・ジャコウウシ・ジャイアントバク・オオツノジカ）には上級を使わない（${src("wg")}）。`);
+  tips.push(`<b>自動洗練</b>：上がった結果だけ残し、下がった結果は捨てながら、選んだ印を全部使う機能。野生の印をまとめて使うときにおすすめ、とされています（${src("wg")}）。ただし狙いのステータスとずれることがあるので、集中して上げたいときは手動がおすすめ、という意見もあります（${src("am2")}）。`);
   tips.push(`<b>1つずつ集中</b>：品質ごとに1つのステータスを決めて上げる。一度上がった品質は下がらないのでリスクが小さい（${src("al")}）。`);
   if(lvLow.length)tips.push(`<b>Lv50から洗練が効率的</b>という意見があります。Lv50でレジェンドまで届くためです（${src("al")}）。Lv50未満：${lvLow.map(name).join("、")}。`);
   else tips.push(`<b>Lv50から洗練が効率的</b>という意見があります。Lv50でレジェンドまで届くためです（${src("al")}）。各カードにペットLvを入れると、この点も考えて判定します。`);
