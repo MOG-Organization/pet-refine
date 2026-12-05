@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ペット洗練 品質判定</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実用ツール。色ではなく文字と★で品質を伝え、次の一手を助言する
+   IDEA: ゲームの洗練画面の横に置く「読み上げラベル＋相談メモ」
+   PICTURE: 貼ったスクショそのものに、行ごとの品質ラベルを焼き込む
+   COLOUR/TYPE: 雪原の濃紺と氷白。M PLUS Rounded 1c
+   LAYOUT: 読み込み口 → 結果カード（画像｜判定・助言） */
+:root{color-scheme:light dark;--bg:light-dark(#eef6fb,#0b1e33);--ink:light-dark(#0b1e33,#eaf4fb);--card:light-dark(#ffffff,#13304f);--line:light-dark(#c9dbe8,#28507a);--muted:light-dark(#4a6175,#a9c2d6);--soft:light-dark(#e3eef6,#1a3c60)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,40px) max(5vw,16px);max-width:1040px;margin:0 auto}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.1;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px;line-height:1.3}
+p{margin:0 0 12px}a{color:inherit}
+.note{font-size:13px;color:var(--muted)}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:6px 14px;cursor:pointer;font-weight:800}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.drop{display:block;position:relative;border:3px dashed var(--line);border-radius:18px;padding:26px 20px;text-align:center;background:var(--card);cursor:pointer;margin-top:16px}
+.drop.on{border-style:solid;border-color:var(--ink)}
+.drop b{display:block;font-size:20px;margin-bottom:4px}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none;font-size:14px}
+.legend li{border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--card)}
+</style>
+<section class="band">
+  <h1>ペット洗練の品質を文字で表示</h1>
+  <p>洗練画面のスクショを読み込むと、6つのステータスの品質を文字と★で表示し、ゲージの残りと「次に使う印」のおすすめを出します。</p>
+  <label class="drop" id="drop">
+    <b>スクショを選ぶ・ここにドロップ</b>
+    <span class="note">複数枚OK。PCなら Ctrl+V で貼り付けもできます</span>
+    <input type="file" id="file" accept="image/*" multiple>
+  </label>
+  <ul class="legend">
+    <li>ノーマル ★1</li><li>グッド ★2</li><li>レア ★3</li><li>エピック ★4</li><li>レジェンド ★5</li>
+  </ul>
+</section>
+
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:20px;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr);gap:20px;align-items:start}
+@media(max-width:720px){.card{grid-template-columns:minmax(0,1fr)}}
+.card canvas{width:100%;height:auto;border-radius:10px;display:block;cursor:crosshair}
+.card h3{font-size:16px;margin:0 0 8px;color:var(--muted);font-weight:500;overflow-wrap:anywhere}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:4px 10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
+.rows li:last-child{border-bottom:0}
+.q{font-size:21px;font-weight:800;white-space:nowrap}
+.q small{font-size:13px;font-weight:500;margin-left:6px;letter-spacing:1px}
+.stat{font-size:15px;color:var(--muted)}
+.sub{grid-column:2;font-size:14px;color:var(--muted)}
+.sub b{color:var(--ink)}
+.meter{display:inline-block;width:80px;height:8px;border:1px solid var(--ink);border-radius:4px;vertical-align:middle;margin-right:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ink)}
+.setup{display:grid;gap:12px;margin:14px 0;padding:12px 14px;border-radius:12px;background:var(--soft)}
+.setup label{display:flex;gap:8px;align-items:center;font-size:15px;font-weight:800}
+.help{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.setup input[type=number]{width:5.5em}
+.setup input[type=checkbox]{width:22px;height:22px}
+.rec{border:2px solid var(--ink);border-radius:14px;padding:12px 16px;margin-bottom:10px}
+.rec-k{font-size:14px;color:var(--muted)}
+.rec-v{font-size:clamp(22px,3.4vw,28px);font-weight:800;line-height:1.25;margin:2px 0 4px}
+.rec-a .rec-v::before{content:"◆ "}.rec-n .rec-v::before{content:"◇ "}.rec-none .rec-v::before{content:"― "}
+.rec ul{margin:6px 0 0;padding-left:1.2em;font-size:14px}.rec li{margin:4px 0}
+.card.fail{grid-template-columns:minmax(0,1fr)}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px}
+.warn{font-weight:800}
+#empty{color:var(--muted)}
+</style>
+<section class="band" style="padding-top:0">
+  <div id="out"><p id="empty">まだ画像がありません。</p></div>
+  <details class="note">
+    <summary>判定のしかたと根拠</summary>
+    <p>品質：各行の左端の色帯（画面幅の約8%）の色相で判定します。レア（青 RGB 64,142,209）とエピック（紫 RGB 149,112,213）は実物のスクショで確認済み。ノーマル・グッド・レジェンドはルール画面の色からの推定で「推定」と表示します。6行を読み取れないときは、スクショの撮り直しをお願いします。</p>
+    <p>ゲージ：各行の進行バーの塗られた長さを測っています。値は目安です（±5%程度）。</p>
+    <p>レベルの壁：ゲーム内の洗練ルール「ペットLv10=ノーマル、20=グッド、30=レア、40=エピック、50=レジェンドまで到達可能」に基づきます。</p>
+    <p>印のおすすめ：印ごとの確率は公式に公開されていません。ゲーム内ルールには「上級野生の印はより高い値を獲得しやすい」とだけあり、使い分けは攻略サイトの意見です（出典はおすすめ欄に表示）。判定は「ペットのレアリティ（ペット名から判断）」「いちばん低い品質」「ペットLv（任意）」の3つから行います。ペットのレアリティは mone.gg のペット一覧（コモン：洞窟ハイエナ／N：ジャコウウシ・北極オオカミ／R：タイタンロック・ジャイアントバク／SR：ユキヒョウ・ジャイアントエルク／SSR：フロストゴリラ・カメレオン・マンモス・サーベルタイガー・アイアンライノ・雪猿・洞窟ライオン）に基づきます。</p>
+  </details>
+</section>
+
+<datalist id="pets"><option value="北極オオカミ"><option value="ジャイアントバク"><option value="ジャコウウシ"><option value="洞窟ハイエナ"><option value="ユキヒョウ"></datalist>
+
+<script>
+{
+const STATS=["盾兵殺傷力","盾兵HP","槍兵殺傷力","槍兵HP","弓兵殺傷力","弓兵HP"];
+const Q=[{n:"ノーマル",s:1,est:true},{n:"グッド",s:2,est:true},{n:"レア",s:3,est:false},{n:"エピック",s:4,est:false},{n:"レジェンド",s:5,est:true}];
+const SRC={
+  bs:{t:"BlueStacks（英語）",u:"https://www.bluestacks.com/blog/game-guides/white-out-survival/wos-pets-guide-en.html"},
+  am:{t:"appmatch",u:"https://games.appmatch.jp/?p=181801"},
+  am2:{t:"appmatch",u:"https://games.appmatch.jp/?p=228375"},
+  mo:{t:"mone.gg（英語）",u:"https://www.mone.gg/blog/whiteout-survival/pet-guide.html"}};
+const out=document.getElementById("out"),drop=document.getElementById("drop"),file=document.getElementById("file");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const stars=n=>"★".repeat(n)+"☆".repeat(5-n);
+const label=q=>q.n+(q.est?"（推定）":"");
+const src=k=>`<a href="${SRC[k].u}">${esc(SRC[k].t)}</a>`;
+
+function hsv(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;
+  if(d){if(mx===r)h=60*(((g-b)/d)%6);else if(mx===g)h=60*((b-r)/d+2);else h=60*((r-g)/d+4)}
+  if(h<0)h+=360;return{h,s:mx?d/mx:0,v:mx}}
+function qIndex([r,g,b]){const {h,s}=hsv(r,g,b);
+  if(s<0.2)return 0;if(h>=70&&h<170)return 1;if(h>=170&&h<235)return 2;if(h>=235&&h<320)return 3;return 4}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function px(d,W,x,y){const i=(y*W+x)*4;return[d[i],d[i+1],d[i+2]]}
+function avg(d,W,H,x,y,r){let s=[0,0,0],n=0;for(let yy=Math.max(0,y-r);yy<=Math.min(H-1,y+r);yy++)for(let xx=Math.max(0,x-r);xx<=Math.min(W-1,x+r);xx++){const p=px(d,W,xx,yy);s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];n++}return s.map(v=>Math.round(v/n))}
+
+const isTrack=p=>p[0]<45&&p[1]<75&&p[2]>60&&p[2]<115&&p[2]>p[1]&&p[1]>p[0];
+const isFill=p=>p[1]>150&&p[2]>200;
+function gauge(d,W,y0,y1){
+  const h=y1-y0+1,xa=Math.round(.45*W),xb=Math.round(.93*W);let best=null;
+  for(let y=Math.round(y0+.45*h);y<=Math.round(y0+.98*h);y++){
+    let n=0,tl=-1,tr=-1,fl=-1,fr=-1;
+    for(let x=xa;x<xb;x++){const p=px(d,W,x,y);
+      if(isTrack(p)){n++;if(tl<0)tl=x;tr=x}
+      else if(isFill(p)&&(tr<0||x<tr+3)){if(fl<0)fl=x;fr=x}}
+    if(!best||n>best.n)best={n,tl,tr,fl,fr}}
+  if(!best||best.n<0.1*W)return null;
+  const left=best.fl>=0?Math.min(best.fl,best.tl):best.tl;
+  const filled=best.fl>=0?best.fr-left:0;
+  return Math.max(0,Math.min(1,filled/(best.tr-left)))}
+
+function detect(d,W,H){
+  const xs=[0.072,0.08,0.088].map(f=>Math.round(f*W)),xo=Math.round(0.04*W),cand=[];
+  for(let y=0;y<H;y++){
+    const cs=xs.map(x=>px(d,W,x,y)),o=px(d,W,xo,y);
+    const c=[0,1,2].map(k=>Math.round((cs[0][k]+cs[1][k]+cs[2][k])/3));
+    const uni=Math.max(dist(cs[0],cs[1]),dist(cs[1],cs[2]),dist(cs[0],cs[2]))<30;
+    const {s,v}=hsv(...c);
+    cand.push(uni&&v>0.45&&(s>0.25||v>0.55)&&dist(c,o)>35?c:null)}
+  const runs=[];let cur=null;
+  for(let y=0;y<H;y++){const c=cand[y];
+    if(c&&cur&&dist(c,cur.ref)<40){cur.end=y;cur.cols.push(c)}
+    else{if(cur)runs.push(cur);cur=c?{start:y,end:y,ref:c,cols:[c]}:null}}
+  if(cur)runs.push(cur);
+  return runs.filter(r=>{const h=r.end-r.start+1;return h>=0.04*W&&h<=0.16*W}).map(r=>{
+    const m=r.cols.slice(Math.floor(r.cols.length*.25),Math.ceil(r.cols.length*.75));
+    const col=[0,1,2].map(k=>{const a=m.map(c=>c[k]).sort((p,q)=>p-q);return a[a.length>>1]});
+    const qi=qIndex(col);
+    return{y0:r.start,y1:r.end,col,qi,q:Q[qi],g:gauge(d,W,r.start,r.end)}})}
+
+function drawLabels(ctx,W,rows){
+  const fs=Math.max(14,Math.round(W*0.042));
+  ctx.font=`800 ${fs}px "M PLUS Rounded 1c",sans-serif`;ctx.textBaseline="middle";
+  for(const r of rows){
+    const t=r.q.n+"★"+r.q.s,y=(r.y0+r.y1)/2,tw=ctx.measureText(t).width,pad=fs*0.35,x=Math.max(W*0.69,W*0.93-tw-pad);
+    ctx.fillStyle="rgba(0,0,0,.82)";ctx.beginPath();ctx.roundRect(x-pad,y-fs*0.7,tw+pad*2,fs*1.4,fs*0.3);ctx.fill();
+    ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(1,fs*0.08);ctx.stroke();
+    ctx.fillStyle="#fff";ctx.fillText(t,x,y)}}
+
+/* レベル上限：Lv10=0(ノーマル) … Lv50=4(レジェンド) */
+const capOf=lv=>lv>=10?Math.min(4,Math.floor(lv/10)-1):0;
+const nextLv=ci=>(ci+2)*10;
+
+function rowNote(r,cap){
+  const pct=r.g==null?null:Math.round(r.g*20)*5;
+  const bar=pct==null?"":`<span class="meter" aria-hidden="true"><i style="width:${pct}%"></i></span>ゲージ約${pct}%`;
+  if(cap!=null&&r.qi>=cap){
+    if(r.qi>=4)return `${bar}　最高品質`;
+    return `${bar}　<b>Lv${nextLv(cap)}まで昇格しない</b>`}
+  if(pct==null)return "";
+  return `${bar}　次の品質まで残り約${100-pct}%`}
+
+/* ペットのレアリティ（mone.gg のペット一覧より）。翻訳ゆれに強いようにキーワードで照合 */
+const RAR=["コモン","N","R","SR","SSR"];
+const PETKW=[[/ハイエナ/,0],[/オオカミ|狼/,1],[/ジャコウウシ|麝香/,1],[/バク|獏/,2],[/ロック|巨鳥/,2],[/ヒョウ|豹/,3],[/ヘラジカ|エルク/,3],
+  [/ゴリラ/,4],[/カメレオン/,4],[/マンモス/,4],[/サーベル|タイガー|剣歯/,4],[/サイ|ライノ/,4],[/猿|ザル|サル/,4],[/ライオン|獅子/,4]];
+const rarityOf=n=>{for(const [re,r] of PETKW)if(re.test(n||""))return r;return null};
+
+function recommend(rows,lv,rar){
+  const cap=lv?capOf(lv):null,minQ=Math.min(...rows.map(r=>r.qi));
+  const capped=cap!=null?rows.filter(r=>r.qi>=cap&&r.qi<4):[];
+  const gs=capped.map(r=>r.g).filter(g=>g!=null),gAvg=gs.length?gs.reduce((a,b)=>a+b,0)/gs.length:0;
+  const lowRows=rows.filter(r=>r.qi===minQ).length;
+  let mark,head,why=[];
+  if(cap!=null&&capped.length===rows.length&&gAvg>=0.8){
+    mark="none";head="印は温存して、先にペットのレベル上げ";
+    why.push(`全ステータスが今のレベルで上げられる上限の品質で、ゲージも平均約${Math.round(gAvg*100)}%。Lv${nextLv(cap)}にするまで昇格しないので、印を使っても伸びしろが小さい状態です（ゲーム内の洗練ルールより）。`)}
+  else if(rar==null){
+    mark="?";head="ペットのレアリティを選ぶと判定します"}
+  else if(rar<4){
+    mark="n";head="野生の印";
+    why.push(`${RAR[rar]}のペットです。通常の野生の印は青・紫（R・SR）までのペットに十分で、上級野生の印は後半のレジェンド（SSR）ペットのために取っておく、という意見があります（${src("mo")}）。`)}
+  else if(minQ<3){
+    mark="n";head="野生の印";
+    why.push(`SSRペットで、いちばん低い品質は${Q[minQ].n}（${lowRows}行）。紫（エピック）までは通常の野生の印で上げ、上級野生の印は主力をレジェンド（金）へ上げるために取っておく、という意見があります（${src("bs")}）。`)}
+  else if(cap!=null&&cap<4){
+    mark="n";head="野生の印（上級はLv50まで温存）";
+    why.push(`SSRペットで全行がエピック以上。上級の印の使いどころはレジェンドへの押し上げですが（${src("bs")}）、レジェンドに上がるのはLv50からです（ゲーム内の洗練ルールより）。今はLv${lv}なので、上級はLv50まで温存するのがこのツールの判断です。`)}
+  else{
+    mark="a";head="上級野生の印";
+    why.push(`SSRペットで全行がエピック以上。上級野生の印は主力をレジェンド（金）へ上げるために使う、という意見に当てはまります（${src("bs")}）。ゲーム内ルールでも、上級の印のほうが高い値が出やすいとされています。`);
+    if(!lv)why.push("ペットLvを入れると、Lv50未満でレジェンドに上がれない場合も考えて判定します。")}
+  return `<div class="rec rec-${mark}"><div class="rec-k">次に使う印のおすすめ</div><div class="rec-v">${esc(head)}</div>${why.length?`<ul>${why.map(w=>`<li>${w}</li>`).join("")}</ul>`:""}</div>`}
+const cards=[];
+
+function prefs(){try{return JSON.parse(localStorage.getItem("petprefs")||"{}")||{}}catch(e){return{}}}
+/* スクショ上部のペット名をClaudeに読んでもらう（使えない環境では手入力） */
+async function readName(cv,W,H){
+  try{
+    const c=window.claude;const sample=c?await c.use("sample"):null;if(!sample)return null;
+    const lim=await sample.limits?.();if(lim&&!lim.images)return null;
+    const sx=0,sy=Math.round(H*.03),sw=Math.round(W*.75),sh=Math.round(H*.08);
+    const k=Math.max(1,Math.min(3,Math.round(900/sw)));
+    const t=document.createElement("canvas");t.width=sw*k;t.height=sh*k;
+    const tc=t.getContext("2d");tc.imageSmoothingEnabled=true;tc.drawImage(cv,sx,sy,sw,sh,0,0,sw*k,sh*k);
+    const blob=await new Promise(r=>t.toBlob(r,"image/png"));if(!blob)return null;
+    const v=await sample.json('この画像はスマホゲーム「ホワイトアウト・サバイバル」のペット画面の上部です。左上の戻る矢印の右に書かれているペット名を、画像に書かれている文字のまま読み取ってください。JSONだけを返してください：{"name":"ペット名"}。読めなければ {"name":""}。',{images:[blob],modelTier:"quick"});
+    const n=typeof v?.name==="string"?v.name.trim().slice(0,30):"";
+    return n||null}
+  catch(e){return null}}
+
+function failCard(name,msg){
+  document.getElementById("empty")?.remove();
+  const card=document.createElement("article");card.className="card fail";
+  card.innerHTML=`<div><h3>${esc(name)}</h3><p class="warn">${msg}</p>
+    <p>洗練タブを開いた状態の画面全体（ステータス6行と印のボタンが写っているもの）を、切り取らずにスクショしてください。</p>
+    <button type="button" class="retry">スクショを選び直す</button></div>`;
+  card.querySelector(".retry").addEventListener("click",()=>{card.remove();file.click()});
+  out.prepend(card)}
+
+function handle(f){
+  if(!f||!f.type.startsWith("image/"))return;
+  const url=URL.createObjectURL(f),img=new Image(),fname=f.name||"貼り付けた画像";
+  img.onerror=()=>{URL.revokeObjectURL(url);failCard(fname,"画像を開けませんでした。")};
+  img.onload=()=>{
+    URL.revokeObjectURL(url);
+    const W=img.naturalWidth,H=img.naturalHeight;
+    const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+    const ctx=cv.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+    const d=ctx.getImageData(0,0,W,H).data;
+    const rows=detect(d,W,H);
+    if(rows.length!==6){failCard(fname,rows.length?`ステータスの行を${rows.length}行しか読み取れませんでした（6行必要です）。`:"ステータスの行を読み取れませんでした。");return}
+    const plain=document.createElement("canvas");plain.width=W;plain.height=H;plain.getContext("2d").drawImage(img,0,0);
+    drawLabels(ctx,W,rows);
+    document.getElementById("empty")?.remove();
+    const card=document.createElement("article");card.className="card";
+    const cnt={};rows.forEach(r=>cnt[r.q.n]=(cnt[r.q.n]||0)+1);
+    const sum=Object.entries(cnt).map(([k,v])=>`${k} ${v}個`).join("、");
+    card.innerHTML=`<div class="pic"></div><div>
+      <h3>${esc(fname)}　｜　${esc(sum)}</h3>
+      <div class="adv"></div>
+      <ul class="rows"></ul>
+      <div class="setup">
+        <div class="f"><label>ペット名<input type="text" class="pn" list="pets" style="width:10em" placeholder="読み取り中…"></label>
+          <p class="help pnh">スクショから自動で読み取ります。名前からペットのレアリティを判断し、印のおすすめに使います。</p></div>
+        <div class="f"><label>レアリティ<select class="rar"><option value="">わからない</option>${RAR.map((r,i)=>`<option value="${i}">${r}</option>`).join("")}</select></label>
+          <p class="help rarh">ペット名から自動で入ります。違っていたら直してください。</p></div>
+        <div class="f"><label>ペットLv（任意）<input type="number" class="lv" min="1" max="100" inputmode="numeric" placeholder="例 40"></label>
+          <p class="help">入れると「今のレベルではもう昇格しない」行がわかり、おすすめがより正確になります。洗練画面には出ないので、ステータスタブで確認してください。</p></div>
+      </div></div>`;
+    card.querySelector(".pic").append(cv);
+    const ul=card.querySelector(".rows"),lvI=card.querySelector(".lv"),pnI=card.querySelector(".pn"),rarS=card.querySelector(".rar"),adv=card.querySelector(".adv"),rarh=card.querySelector(".rarh");
+    const render=()=>{
+      const lv=parseInt(lvI.value,10)||0,cap=lv?capOf(lv):null,rar=rarS.value===""?null:+rarS.value;
+      ul.innerHTML=rows.map((r,i)=>`<li><span class="stat">${STATS[i]}</span>
+        <span class="q">${esc(label(r.q))}<small aria-label="★${r.q.s}">${stars(r.q.s)}</small></span>
+        <span class="sub">${rowNote(r,cap)}</span></li>`).join("");
+      adv.innerHTML=recommend(rows,lv,rar)};
+    const applyName=()=>{
+      const n=pnI.value.trim(),p=prefs()[n];
+      if(p&&p.lv)lvI.value=p.lv;
+      const r=p&&p.rar!=null?p.rar:rarityOf(n);
+      if(r!=null){rarS.value=String(r);rarh.textContent=p&&p.rar!=null?"前回選んだレアリティです。":"ペット名から判断しました（mone.gg のペット一覧より）。違っていたら直してください。"}
+      else if(n){rarS.value="";rarh.textContent="このペット名はツールの一覧にありません。レアリティを選んでください（1回選べば覚えます）。"}};
+    const savePrefs=()=>{const n=pnI.value.trim();if(!n)return;const all=prefs();all[n]={lv:parseInt(lvI.value,10)||0,rar:rarS.value===""?null:+rarS.value};try{localStorage.setItem("petprefs",JSON.stringify(all))}catch(e){}};
+    pnI.addEventListener("change",()=>{applyName();render();if(pnI.value.trim())card.querySelector(".pnh").textContent="名前からレアリティを判断して、印のおすすめに使います。"});
+    [lvI,rarS].forEach(el=>el.addEventListener("input",()=>{savePrefs();render()}));
+    cards.push(render);render();
+    out.prepend(card);
+    readName(plain,W,H).then(n=>{
+      const pnh=card.querySelector(".pnh");
+      if(n&&!pnI.value){pnI.value=n;applyName();render();pnh.textContent="スクショから読み取りました（違っていたら直してください）。"}
+      else if(!n&&!pnI.value){pnI.placeholder="例：北極オオカミ";pnh.textContent="自動で読み取れなかったので、入れてください。名前からレアリティを判断して、印のおすすめに使います。"}})};
+  img.src=url}
+
+file.addEventListener("change",()=>{[...file.files].forEach(handle);file.value=""});
+["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("on")}));
+["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("on")}));
+drop.addEventListener("drop",e=>[...e.dataTransfer.files].forEach(handle));
+document.addEventListener("paste",e=>{if(e.target.closest&&e.target.closest("input"))return;for(const it of e.clipboardData?.items||[])if(it.type.startsWith("image/"))handle(it.getAsFile())});
+
+}
+</script>
+</body>
+</html>
